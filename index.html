@@ -357,9 +357,12 @@ async function installIOS() {
       <li>Open the <b>Settings</b> app. At the top tap <span class="k">Profile Downloaded</span>.</li>
       <li>Tap <span class="k">Install</span> (top right), enter your passcode, then <span class="k">Install</span> again. It says "Not Verified" because it isn't from the App Store; that's expected.</li>
       <li>Jarvis is on your home screen, already connected to your PC. 🎉</li></ol>
-      <p style="color:var(--dim);font-size:13px">Didn't download? <a href="jarvis.mobileconfig" style="color:var(--cyan)">Get the profile here</a>, then pair once in the app.</p>
+      <p style="color:var(--dim);font-size:13px">Didn't download? <a id="profFallback" style="color:var(--cyan)">Try the basic profile</a>, then pair once in the app.</p>
       <button class="p close" id="guideX">Got it</button>`;
     $("guideX").onclick = () => { g.hidden = true; }; g.hidden = false;
+    $("profFallback").onclick = async () => { const u = new Uint8Array(await (await fetch("jarvis.mobileconfig")).arrayBuffer()); let bin = "";
+      for (let i = 0; i < u.length; i += 8192) bin += String.fromCharCode.apply(null, u.subarray(i, i + 8192));
+      location.href = "data:application/x-apple-aspen-config;base64," + btoa(bin); };
   }, 900);
 }
 
