@@ -363,9 +363,28 @@ async function installIOS() {
   }, 900);
 }
 
+/* ---------- Android: download the real Jarvis app (.apk) ---------- */
+const ANDROID = /Android/i.test(UA);
+function installAndroid() {
+  const a = document.createElement("a"); a.href = "Jarvis.apk"; a.download = "Jarvis.apk"; document.body.appendChild(a); a.click(); a.remove();
+  const g = $("guide");
+  g.innerHTML = `<h2>📲 Installing Jarvis</h2><ol>
+    <li>Wait for <b>Jarvis.apk</b> to finish downloading, then tap <span class="k">Open</span> on the download notice (or open it from your Downloads).</li>
+    <li>Tap <span class="k">Install</span>.</li>
+    <li>First time only: if it says installs from this source aren't allowed, tap <span class="k">Settings</span>, turn on <b>Allow from this source</b>, go back and tap <span class="k">Install</span>.</li>
+    <li>If Play Protect warns about an unknown app, tap <b>More details</b> → <span class="k">Install anyway</span>. (It's your own app, not from the Play Store.)</li>
+    <li>Open <b>Jarvis</b> from your home screen. It's already connected to your PC. 🎉</li></ol>
+    ${installEvt ? '<p style="color:var(--dim);font-size:13px">Or skip the download: <a id="quickInst" style="color:var(--cyan)">use Chrome\'s quick install</a>.</p>' : ""}
+    <button class="p close" id="guideX">Got it</button>`;
+  $("guideX").onclick = () => { g.hidden = true; };
+  if ($("quickInst")) $("quickInst").onclick = async () => { g.hidden = true; installEvt.prompt(); await installEvt.userChoice; installEvt = null; };
+  g.hidden = false;
+}
+
 /* ---------- the Install button ---------- */
 async function doInstall() {
   if (STANDALONE) return alert("Jarvis is already installed: you're using the app.");
+  if (ANDROID && !IN_APP) return installAndroid();
   if (installEvt) {                       // Android / desktop Chrome & Edge: real one-tap install
     installEvt.prompt();
     const r = await installEvt.userChoice; installEvt = null;
