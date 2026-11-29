@@ -55,6 +55,14 @@
   #pair { padding:28px 20px; text-align:center; }
   #pair p { color:var(--dim); }
   .appr { border-color:rgba(255,181,71,.5); background:rgba(40,28,8,.55); }
+  #inst { margin:10px 14px 0; padding:12px 14px; border:1px solid rgba(56,214,255,.35); border-radius:12px; background:rgba(56,214,255,.07); font-size:14px; display:flex; gap:10px; align-items:center; }
+  #inst .x { margin-left:auto; background:none; border:0; color:var(--dim); font-size:18px; padding:2px 6px; }
+  #inst b { color:var(--cyan); }
+  #sheet { position:fixed; inset:0; background:rgba(0,0,0,.6); display:flex; align-items:flex-end; z-index:9; }
+  #sheet[hidden] { display:none; }
+  #sheet .in { width:100%; background:#07101e; border-top:1px solid var(--line); border-radius:16px 16px 0 0; padding:14px 14px calc(14px + env(safe-area-inset-bottom)); display:grid; gap:8px; }
+  #sheet .in button { text-align:left; padding:14px; }
+  #sheet small { color:var(--dim); display:block; margin-top:2px; }
 </style>
 </head>
 <body>
@@ -64,11 +72,19 @@
   <div style="margin-left:auto"><button id="voiceBtn" title="Read replies aloud">🔈</button></div>
 </header>
 
+<div id="inst" hidden></div>
+<div id="sheet" hidden><div class="in">
+  <button id="shInstall">📲 Install Jarvis on this phone<small>Put it on your home screen like a normal app</small></button>
+  <button id="shCopy">🔑 Copy my pairing code<small>Paste it into the installed app if it says “Not paired”</small></button>
+  <button id="shUnpair" style="color:var(--red)">Unpair this phone</button>
+  <button id="shClose">Close</button>
+</div></div>
 <main>
   <section id="pair">
     <h2>Pair with your PC</h2>
     <p>On your PC open Jarvis → ⚙ Settings → <b>Phone</b> and scan the QR code with your phone's camera. Or paste the pairing code here:</p>
     <div class="row"><input class="t" id="code" placeholder="JVP1-…" autocomplete="off" autocapitalize="off"><button class="p" id="pairBtn">Pair</button></div>
+    <p id="pairHint" style="font-size:13px;margin-top:16px" hidden>Just installed it? iPhones keep home-screen apps separate from Safari, so pair once more: on your PC open Jarvis → 📱 Phone → <b>Copy code</b>, send it to yourself, and paste it above.</p>
     <p style="font-size:12px;margin-top:22px">Messages between this phone and your PC are encrypted end-to-end. The pairing code is your key: don't share it.</p>
   </section>
   <section id="chat" hidden>
@@ -211,13 +227,14 @@ $("mic").onclick = () => {
   r.onend = () => $("mic").classList.remove("on"); r.start();
 };
 document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
-  if (b.dataset.tab === "unpair") { if (confirm("Unpair this phone from your PC?")) { delete S.code; save(); location.reload(); } return; }
+  if (b.dataset.tab === "unpair") { $("sheet").hidden = false; return; }
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
   $("chat").hidden = b.dataset.tab !== "chat"; $("dash").hidden = b.dataset.tab !== "dash";
   if (b.dataset.tab === "dash") send({ type: "dash" });
 });
 async function start(code) {
   await setup(code); S.code = code; save();
+  if (typeof keepPairingForInstall === "function") keepPairingForInstall(code);
   $("pair").hidden = true; $("chat").hidden = false; $("foot").hidden = false;
   listen(); status();
   setInterval(() => send({ type: "ping" }), 60000);
@@ -232,12 +249,58 @@ const cv = $("mini"), cx = cv.getContext("2d");
   cx.strokeStyle = on ? "#38d6ff" : "#6c87a8"; cx.lineWidth = 2; cx.beginPath(); cx.arc(38, 38, 30, t / 900, t / 900 + 4); cx.stroke();
   requestAnimationFrame(orb); })(0);
 
+/* ---------- installing to the home screen ---------- */
+const UA = navigator.userAgent;
+const STANDALONE = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+const IOS = /iPhone|iPad|iPod/.test(UA) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+const IN_APP = /Instagram|FBAN|FBAV|Snapchat|Line\/|GSA\/|Twitter|TikTok|musical_ly|; wv\)|Discord/.test(UA);
+let installEvt = null;
+addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; showInstall(); });
+addEventListener("appinstalled", () => { $("inst").hidden = true; installEvt = null; });
+function installHelp() {
+  if (IN_APP) return 'To install, open this page in ' + (IOS ? "<b>Safari</b>" : "<b>Chrome</b>") + ': tap the ⋯ menu → <b>Open in browser</b>.';
+  if (IOS) return 'Install: tap <b>Share</b> <span style="font-size:17px">⎋</span> at the bottom (in Chrome: the share icon up top), scroll down, then <b>Add to Home Screen</b> → <b>Add</b>.';
+  return 'Install: tap Chrome\'s <b>⋮</b> menu → <b>Install app</b> (or <b>Add to Home screen</b>). Opened it from the camera? Tap ⋮ → <b>Open in Chrome</b> first.';
+}
+function showInstall(force) {
+  if (STANDALONE) { if (force) alert("Jarvis is already installed: you're using the app."); return; }
+  if (!force && localStorage.getItem("jarvis_inst_x")) return;
+  const el = $("inst");
+  if (installEvt) {
+    el.innerHTML = '<span>📲 Put Jarvis on your home screen</span><button class="p" id="instGo">Install</button><button class="x" id="instX">✕</button>';
+    $("instGo").onclick = async () => { installEvt.prompt(); const r = await installEvt.userChoice; if (r.outcome === "accepted") el.hidden = true; installEvt = null; };
+  } else {
+    el.innerHTML = '<span>📲 ' + installHelp() + '</span><button class="x" id="instX">✕</button>';
+  }
+  $("instX").onclick = () => { el.hidden = true; localStorage.setItem("jarvis_inst_x", "1"); };
+  el.hidden = false;
+}
+setTimeout(() => showInstall(), 1500);
+/* iPhone home-screen apps don't share storage with Safari, so the installed app gets the pairing code in its start link */
+function keepPairingForInstall(code) {
+  if (!IOS || STANDALONE || !code) return;
+  history.replaceState(null, "", location.pathname + "#pair=" + code);
+  const base = location.origin + location.pathname;
+  const m = { name: "Jarvis", short_name: "Jarvis", id: base, start_url: base + "#pair=" + code, scope: base, display: "standalone",
+    background_color: "#03060c", theme_color: "#03060c",
+    icons: [{ src: base + "icon-192.png", sizes: "192x192", type: "image/png" }, { src: base + "icon-512.png", sizes: "512x512", type: "image/png" }] };
+  document.querySelector('link[rel="manifest"]').href = URL.createObjectURL(new Blob([JSON.stringify(m)], { type: "application/manifest+json" }));
+}
+$("shInstall").onclick = () => { $("sheet").hidden = true; if (installEvt) { showInstall(true); $("instGo")?.click(); } else showInstall(true); };
+$("shCopy").onclick = async () => { $("sheet").hidden = true;
+  try { await navigator.clipboard.writeText(S.code || ""); alert("Pairing code copied. Keep it private: it's the key to your Jarvis."); }
+  catch { prompt("Copy your pairing code (keep it private):", S.code || ""); } };
+$("shUnpair").onclick = () => { if (confirm("Unpair this phone from your PC?")) { delete S.code; save(); history.replaceState(null, "", location.pathname); location.reload(); } };
+$("shClose").onclick = () => { $("sheet").hidden = true; };
+$("sheet").onclick = e => { if (e.target.id === "sheet") $("sheet").hidden = true; };
+if (STANDALONE && IOS) $("pairHint").hidden = false;
+
 /* pairing link: https://…/#pair=JVP1-…&relay=… */
 const hp = new URLSearchParams(location.hash.slice(1));
 if (hp.get("relay")) { S.relay = hp.get("relay"); save(); }
 const code = hp.get("pair") || S.code;
-if (hp.get("pair")) history.replaceState(null, "", location.pathname);
-if (code) start(code).catch(() => { delete S.code; save(); });
+if (hp.get("pair") && !IOS) history.replaceState(null, "", location.pathname);
+if (code) start(code).then(() => keepPairingForInstall(code)).catch(() => { delete S.code; save(); });
 addEventListener("hashchange", () => { if (new URLSearchParams(location.hash.slice(1)).get("pair")) location.reload(); });
 if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
 </script>
