@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+<meta name="theme-color" content="#03060c">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Jarvis</title>
+<style>
+  :root { --bg:#03060c; --panel:rgba(8,16,30,.85); --line:rgba(56,214,255,.16); --text:#d9ecff; --dim:#6c87a8; --cyan:#38d6ff;
+    --green:#45e0a0; --amber:#ffb547; --red:#ff5d6c; --mono:"Cascadia Mono",Consolas,ui-monospace,monospace; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html,body { margin:0; height:100%; background:var(--bg); color:var(--text); font:15px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  body { display:flex; flex-direction:column; padding:env(safe-area-inset-top) 0 0;
+    background: radial-gradient(600px 400px at 50% 20%, rgba(20,80,140,.35), transparent 70%), var(--bg); }
+  header { display:flex; align-items:center; gap:12px; padding:12px 16px; border-bottom:1px solid var(--line); }
+  #mini { width:38px; height:38px; }
+  .ttl { font-weight:600; letter-spacing:.28em; font-size:14px; }
+  .st { font:11px var(--mono); color:var(--dim); letter-spacing:.06em; text-transform:uppercase; }
+  .st i { display:inline-block; width:7px; height:7px; border-radius:50%; background:var(--red); margin-right:6px; }
+  .st.on i { background:var(--green); box-shadow:0 0 8px var(--green); }
+  main { flex:1; overflow-y:auto; padding:14px; }
+  section[hidden] { display:none; }
+  .msg { max-width:86%; padding:10px 13px; border-radius:14px; margin:8px 0; white-space:pre-wrap; word-wrap:break-word; }
+  .me { margin-left:auto; background:#13294a; border:1px solid #1f3d69; border-bottom-right-radius:4px; }
+  .jv { background:var(--panel); border:1px solid var(--line); border-bottom-left-radius:4px; box-shadow:inset 2px 0 0 var(--cyan); }
+  .sys { margin:8px auto; text-align:center; font-size:13px; color:var(--amber); background:rgba(40,28,8,.5); border:1px solid rgba(255,181,71,.35); }
+  .typing { color:var(--dim); font:12px var(--mono); }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:10px; padding:12px 14px; margin-bottom:12px; }
+  .card h3 { margin:0 0 8px; font:11px var(--mono); letter-spacing:.2em; color:var(--dim); text-transform:uppercase; }
+  .big { font-size:30px; font-weight:300; }
+  .kv { display:flex; justify-content:space-between; font-size:13px; color:var(--dim); margin-top:3px; }
+  .kv b { color:var(--text); font-weight:500; }
+  .todo { display:flex; gap:10px; align-items:center; padding:7px 0; border-top:1px dashed rgba(56,214,255,.1); font-size:14px; }
+  .todo:first-of-type { border-top:0; }
+  .todo input { width:20px; height:20px; accent-color:var(--cyan); }
+  .out { font:13px/1.5 var(--mono); white-space:pre-wrap; }
+  .row { display:flex; gap:8px; margin-top:8px; }
+  input.t, textarea { flex:1; background:#040a14; border:1px solid var(--line); color:var(--text); border-radius:10px; padding:11px 12px; font:15px system-ui,sans-serif; outline:0; }
+  button { font:14px system-ui,sans-serif; border-radius:10px; border:1px solid var(--line); background:rgba(56,214,255,.08); color:var(--text); padding:10px 14px; }
+  button.p { background:var(--cyan); color:#00202c; border-color:var(--cyan); font-weight:600; }
+  footer { padding:10px 12px calc(10px + env(safe-area-inset-bottom)); border-top:1px solid var(--line); background:rgba(3,6,12,.9); }
+  .bar { display:flex; gap:8px; align-items:flex-end; }
+  #in { resize:none; max-height:120px; }
+  .round { width:46px; height:46px; padding:0; font-size:19px; flex:none; }
+  #mic.on { background:var(--green); color:#002414; box-shadow:0 0 16px rgba(69,224,160,.6); }
+  nav { display:flex; margin-top:8px; }
+  nav button { flex:1; border:0; background:none; color:var(--dim); font:12px var(--mono); letter-spacing:.12em; padding:8px; }
+  nav button.on { color:var(--cyan); }
+  .chips { display:flex; gap:6px; overflow-x:auto; padding-bottom:6px; }
+  .chips button { white-space:nowrap; padding:7px 12px; border-radius:99px; font-size:13px; }
+  #pair { padding:28px 20px; text-align:center; }
+  #pair p { color:var(--dim); }
+  .appr { border-color:rgba(255,181,71,.5); background:rgba(40,28,8,.55); }
+</style>
+</head>
+<body>
+<header>
+  <canvas id="mini" width="76" height="76"></canvas>
+  <div><div class="ttl" id="name">J.A.R.V.I.S.</div><div class="st" id="st"><i></i>Not paired</div></div>
+  <div style="margin-left:auto"><button id="voiceBtn" title="Read replies aloud">🔈</button></div>
+</header>
+
+<main>
+  <section id="pair">
+    <h2>Pair with your PC</h2>
+    <p>On your PC open Jarvis → ⚙ Settings → <b>Phone</b> and scan the QR code with your phone's camera. Or paste the pairing code here:</p>
+    <div class="row"><input class="t" id="code" placeholder="JVP1-…" autocomplete="off" autocapitalize="off"><button class="p" id="pairBtn">Pair</button></div>
+    <p style="font-size:12px;margin-top:22px">Messages between this phone and your PC are encrypted end-to-end. The pairing code is your key: don't share it.</p>
+  </section>
+  <section id="chat" hidden>
+    <div class="chips" id="chips"></div>
+    <div id="log"></div>
+  </section>
+  <section id="dash" hidden>
+    <div id="dashBody"><div class="card">Loading…</div></div>
+  </section>
+</main>
+
+<footer id="foot" hidden>
+  <div class="bar">
+    <textarea id="in" rows="1" placeholder="Ask Jarvis…"></textarea>
+    <button class="round" id="mic">🎙</button>
+    <button class="round p" id="sendBtn">➤</button>
+  </div>
+  <nav><button class="on" data-tab="chat">CHAT</button><button data-tab="dash">DASHBOARD</button><button data-tab="unpair">⋯</button></nav>
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+const enc = new TextEncoder(), dec = new TextDecoder();
+const S = JSON.parse(localStorage.getItem("jarvis_mobile") || "{}");
+const save = () => localStorage.setItem("jarvis_mobile", JSON.stringify(S));
+S.me = S.me || crypto.randomUUID().replace(/-/g, "").slice(0, 10); save();
+let key = null, topic = "", es = null, lastPC = 0, voiceOn = !!S.voice;
+const RELAY = () => (S.relay || "https://ntfy.sh").replace(/\/$/, "");
+
+/* ---------- crypto: AES-256-GCM, same format as the PC (relay.py) ---------- */
+const b64u = buf => { let s = ""; const b = new Uint8Array(buf); for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]); return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+const unb64u = s => { s = s.replace(/-/g, "+").replace(/_/g, "/"); s += "=".repeat((4 - s.length % 4) % 4); return Uint8Array.from(atob(s), c => c.charCodeAt(0)); };
+async function setup(code) {
+  const raw = unb64u(code.replace(/^JVP1-/, "").trim());
+  if (raw.length !== 32) throw new Error("bad code");
+  key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["encrypt", "decrypt"]);
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array([...enc.encode("jarvis-topic:"), ...raw])));
+  topic = "jv-" + [...h].map(x => x.toString(16).padStart(2, "0")).join("").slice(0, 32);
+}
+async function seal(obj) {
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ct = await crypto.subtle.encrypt({ name: "AES-GCM", iv, additionalData: enc.encode(topic) }, key, enc.encode(JSON.stringify(obj)));
+  const out = new Uint8Array(12 + ct.byteLength); out.set(iv); out.set(new Uint8Array(ct), 12);
+  return "v1." + b64u(out);
+}
+async function unseal(text) {
+  try {
+    if (!text.startsWith("v1.")) return null;
+    const raw = unb64u(text.slice(3));
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(0, 12), additionalData: enc.encode(topic) }, key, raw.slice(12));
+    return JSON.parse(dec.decode(pt));
+  } catch { return null; }
+}
+async function send(env) {
+  env = { id: crypto.randomUUID().replace(/-/g, ""), ts: Date.now() / 1000, ...env, from: { id: S.me } };
+  await fetch(`${RELAY()}/${topic}`, { method: "POST", body: await seal(env) });
+  return env.id;
+}
+const parts = {}, seen = new Set();
+function listen() {
+  if (es) es.close();
+  es = new EventSource(`${RELAY()}/${topic}/sse?since=30s`);
+  es.onmessage = async e => {
+    const ev = JSON.parse(e.data); if (ev.event !== "message") return;
+    let m = await unseal(ev.message || ""); if (!m || m.from?.id === S.me) return;
+    if (m._chunk) { const c = m._chunk; (parts[c.id] ||= {})[c.i] = m.data;
+      if (Object.keys(parts[c.id]).length < c.n) return; m = JSON.parse([...Array(c.n).keys()].map(i => parts[c.id][i]).join("")); delete parts[c.id]; }
+    if (seen.has(m.id)) return; seen.add(m.id);
+    handle(m);
+  };
+  es.onopen = () => send({ type: "hello" });
+}
+
+/* ---------- UI ---------- */
+function status() {
+  const on = Date.now() - lastPC < 150000;
+  $("st").className = "st" + (on ? " on" : ""); $("st").innerHTML = `<i></i>${key ? (on ? "PC online" : "Waiting for PC…") : "Not paired"}`;
+}
+setInterval(status, 3000);
+function bubble(cls, text) { const d = document.createElement("div"); d.className = "msg " + cls; d.textContent = text; $("log").appendChild(d); scrollTo(0, 1e9); $("chat").parentElement.scrollTop = 1e9; return d; }
+let typingEl = null;
+function handle(m) {
+  lastPC = Date.now(); status();
+  if (m.type === "thinking") { typingEl?.remove(); typingEl = bubble("jv typing", "thinking…"); }
+  if (m.type === "reply") { typingEl?.remove(); typingEl = null; bubble("jv", m.text); speak(m.text); }
+  if (m.type === "dash") renderDash(m.dash);
+  if (m.type === "alert" || m.type === "reminder") {
+    bubble("sys", (m.type === "alert" ? "🚨 " + m.title + ": " : "⏰ ") + m.text);
+    navigator.vibrate?.([200, 100, 200]); speak(m.text, true);
+  }
+  if (m.type === "approval") {
+    const d = bubble("jv appr", "⚠ Permission needed on your PC:\n" + m.text);
+    if (m.can_approve) { const r = document.createElement("div"); r.className = "row";
+      r.innerHTML = '<button class="p">Allow</button><button>Deny</button>';
+      r.children[0].onclick = () => { send({ type: "approve", cid: m.cid, ok: true }); r.remove(); };
+      r.children[1].onclick = () => { send({ type: "approve", cid: m.cid, ok: false }); r.remove(); };
+      d.appendChild(r); }
+    navigator.vibrate?.(300);
+  }
+  if (m.type === "welcome" && m.name) $("name").textContent = m.name;
+}
+function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
+function renderDash(d) {
+  if (!d) return;
+  if (d.name) $("name").textContent = d.name;
+  let h = "";
+  if (d.weather) h += `<div class="card"><h3>Weather · ${esc(d.weather.place)}</h3><div class="big">${esc(d.weather.now)}</div>
+     <div class="kv"><span>${esc(d.weather.conditions)}</span><b>${esc(d.weather.high)} / ${esc(d.weather.low)}</b></div></div>`;
+  h += `<div class="card"><h3>To-do</h3>${(d.todos || []).map(t => `<label class="todo"><input type="checkbox" data-t="${esc(t.id)}"><span>${esc(t.title)}</span></label>`).join("") || '<div class="kv">Nothing to do 🎉</div>'}
+     <form class="row" id="todoF"><input class="t" id="todoIn" placeholder="+ Add a to-do"><button class="p">Add</button></form></div>`;
+  if ((d.reminders || []).length) h += `<div class="card"><h3>Reminders</h3>${d.reminders.map(r => `<div class="kv"><span>${esc(r.text)}</span><b>${esc(r.when)}</b></div>`).join("")}</div>`;
+  for (const p of d.panels || []) h += `<div class="card"><h3>${esc(p.icon)} ${esc(p.title)}</h3><div class="out">${esc(p.output || "Not run yet.")}</div></div>`;
+  if (d.vitals) h += `<div class="card"><h3>Your PC</h3><div class="kv"><span>CPU</span><b>${d.vitals.cpu ?? "--"}%</b></div><div class="kv"><span>Memory</span><b>${d.vitals.ram ?? "--"}%</b></div>
+     <div class="kv"><span>Battery</span><b>${d.vitals.battery ?? "AC"}${d.vitals.battery != null ? "%" : ""}</b></div><div class="kv"><span>Temp</span><b>${d.vitals.temp != null ? Math.round(d.vitals.temp) + "°C" : "--"}</b></div></div>`;
+  if (d.team?.members?.length) h += `<div class="card"><h3>Team · ${esc(d.team.name)}</h3>${d.team.members.map(m => `<div class="kv"><span>${esc(m.name)}</span><b style="color:${m.online ? "var(--green)" : "var(--dim)"}">${m.online ? "online" : "away"}</b></div>`).join("")}</div>`;
+  $("dashBody").innerHTML = h;
+  $("dashBody").querySelectorAll("[data-t]").forEach(c => c.onchange = () => send({ type: "todo_done", todo: c.dataset.t }));
+  $("todoF").onsubmit = e => { e.preventDefault(); const v = $("todoIn").value.trim(); if (v) send({ type: "todo_add", title: v }); };
+  (d.chips || []).length && ($("chips").innerHTML = d.chips.map((c, i) => `<button data-c="${i}">${esc(c[0])}</button>`).join(""), $("chips").onclick = e => { const b = e.target.closest("[data-c]"); if (b) chat(d.chips[b.dataset.c][1]); });
+}
+async function chat(text) {
+  text = (text ?? $("in").value).trim(); if (!text || !key) return;
+  $("in").value = ""; bubble("me", text); speechSynthesis?.cancel();
+  await send({ type: "chat", text });
+}
+function speak(text, force) {
+  if ((!voiceOn && !force) || !window.speechSynthesis) return;
+  speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(text.replace(/https?:\/\/\S+/g, "the link"));
+  u.voice = speechSynthesis.getVoices().find(v => /en-GB/i.test(v.lang)) || null; speechSynthesis.speak(u);
+}
+$("voiceBtn").onclick = () => { voiceOn = !voiceOn; S.voice = voiceOn; save(); $("voiceBtn").textContent = voiceOn ? "🔊" : "🔈"; };
+$("voiceBtn").textContent = voiceOn ? "🔊" : "🔈";
+$("sendBtn").onclick = () => chat();
+$("in").addEventListener("keydown", e => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); chat(); } });
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+if (!SR) $("mic").style.display = "none";
+$("mic").onclick = () => {
+  const r = new SR(); r.lang = navigator.language || "en-US"; r.interimResults = false;
+  $("mic").classList.add("on"); r.onresult = e => chat(e.results[0][0].transcript);
+  r.onend = () => $("mic").classList.remove("on"); r.start();
+};
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  if (b.dataset.tab === "unpair") { if (confirm("Unpair this phone from your PC?")) { delete S.code; save(); location.reload(); } return; }
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
+  $("chat").hidden = b.dataset.tab !== "chat"; $("dash").hidden = b.dataset.tab !== "dash";
+  if (b.dataset.tab === "dash") send({ type: "dash" });
+});
+async function start(code) {
+  await setup(code); S.code = code; save();
+  $("pair").hidden = true; $("chat").hidden = false; $("foot").hidden = false;
+  listen(); status();
+  setInterval(() => send({ type: "ping" }), 60000);
+}
+$("pairBtn").onclick = async () => { try { await start($("code").value.trim()); } catch { alert("That pairing code doesn't look right."); } };
+
+/* little animated orb */
+const cv = $("mini"), cx = cv.getContext("2d");
+(function orb(t) { cx.clearRect(0, 0, 76, 76); const on = Date.now() - lastPC < 150000, e = .5 + .5 * Math.sin(t / 600);
+  const g = cx.createRadialGradient(38, 38, 2, 38, 38, 34); g.addColorStop(0, "#e9fbff"); g.addColorStop(.3, on ? "#38d6ff" : "#6c87a8"); g.addColorStop(1, "transparent");
+  cx.fillStyle = g; cx.globalAlpha = .55 + .35 * e; cx.beginPath(); cx.arc(38, 38, 34, 0, 7); cx.fill(); cx.globalAlpha = 1;
+  cx.strokeStyle = on ? "#38d6ff" : "#6c87a8"; cx.lineWidth = 2; cx.beginPath(); cx.arc(38, 38, 30, t / 900, t / 900 + 4); cx.stroke();
+  requestAnimationFrame(orb); })(0);
+
+/* pairing link: https://…/#pair=JVP1-…&relay=… */
+const hp = new URLSearchParams(location.hash.slice(1));
+if (hp.get("relay")) { S.relay = hp.get("relay"); save(); }
+const code = hp.get("pair") || S.code;
+if (hp.get("pair")) history.replaceState(null, "", location.pathname);
+if (code) start(code).catch(() => { delete S.code; save(); });
+addEventListener("hashchange", () => { if (new URLSearchParams(location.hash.slice(1)).get("pair")) location.reload(); });
+if ("serviceWorker" in navigator) navigator.serviceWorker.register("sw.js").catch(() => {});
+</script>
+</body>
+</html>
