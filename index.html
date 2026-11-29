@@ -310,6 +310,59 @@ $("shClose").onclick = () => { $("sheet").hidden = true; };
 $("sheet").onclick = e => { if (e.target.id === "sheet") $("sheet").hidden = true; };
 if (STANDALONE && IOS) $("pairHint").hidden = false;
 
+/* ---------- iPhone: one-tap install profile (an Apple "Web Clip" that opens Jarvis full-screen, already paired) ---------- */
+function uuid() { return crypto.randomUUID ? crypto.randomUUID().toUpperCase() : "6F1C2B4E-0000-4000-8000-" + Date.now().toString(16).padStart(12, "0").slice(-12).toUpperCase(); }
+async function iosProfile() {
+  const base = location.origin + location.pathname;
+  const url = base + (S.code ? "#pair=" + S.code + (S.relay ? "&relay=" + encodeURIComponent(S.relay) : "") : "");
+  let icon = "";
+  try { const u = new Uint8Array(await (await fetch("icon-192.png")).arrayBuffer()); let bin = ""; for (let i = 0; i < u.length; i += 8192) bin += String.fromCharCode.apply(null, u.subarray(i, i + 8192)); icon = btoa(bin); } catch {}
+  const x = v => String(v).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>PayloadContent</key><array><dict>
+<key>FullScreen</key><true/>
+<key>IgnoreManifestScope</key><true/>
+${icon ? `<key>Icon</key><data>${icon}</data>` : ""}
+<key>IsRemovable</key><true/>
+<key>Label</key><string>Jarvis</string>
+<key>Precomposed</key><true/>
+<key>URL</key><string>${x(url)}</string>
+<key>PayloadDisplayName</key><string>Jarvis app</string>
+<key>PayloadDescription</key><string>Adds Jarvis to your home screen.</string>
+<key>PayloadIdentifier</key><string>io.github.croww9595.jarvis.app</string>
+<key>PayloadType</key><string>com.apple.webClip.managed</string>
+<key>PayloadUUID</key><string>${uuid()}</string>
+<key>PayloadVersion</key><integer>1</integer>
+</dict></array>
+<key>PayloadDisplayName</key><string>Jarvis</string>
+<key>PayloadDescription</key><string>Puts the Jarvis app on your home screen, connected to your PC. Remove it any time in Settings, General, VPN and Device Management.</string>
+<key>PayloadIdentifier</key><string>io.github.croww9595.jarvis</string>
+<key>PayloadOrganization</key><string>Jarvis</string>
+<key>PayloadRemovalDisallowed</key><false/>
+<key>PayloadType</key><string>Configuration</string>
+<key>PayloadUUID</key><string>${uuid()}</string>
+<key>PayloadVersion</key><integer>1</integer>
+</dict></plist>`;
+}
+async function installIOS() {
+  const xml = await iosProfile();
+  const b64 = btoa(unescape(encodeURIComponent(xml)));
+  location.href = "data:application/x-apple-aspen-config;base64," + b64;
+  setTimeout(() => {
+    const g = $("guide");
+    g.innerHTML = `<h2>📲 Almost done</h2><ol>
+      <li>If your iPhone asked, tap <span class="k">Allow</span> to download the profile.</li>
+      <li>Open the <b>Settings</b> app. At the top tap <span class="k">Profile Downloaded</span>.</li>
+      <li>Tap <span class="k">Install</span> (top right), enter your passcode, then <span class="k">Install</span> again. It says "Not Verified" because it isn't from the App Store; that's expected.</li>
+      <li>Jarvis is on your home screen, already connected to your PC. 🎉</li></ol>
+      <p style="color:var(--dim);font-size:13px">Didn't download? <a href="jarvis.mobileconfig" style="color:var(--cyan)">Get the profile here</a>, then pair once in the app.</p>
+      <button class="p close" id="guideX">Got it</button>`;
+    $("guideX").onclick = () => { g.hidden = true; }; g.hidden = false;
+  }, 900);
+}
+
 /* ---------- the Install button ---------- */
 async function doInstall() {
   if (STANDALONE) return alert("Jarvis is already installed: you're using the app.");
@@ -325,6 +378,8 @@ async function doInstall() {
       <li>Tap the <span class="k">⋯</span> or <span class="k">⋮</span> menu and choose <b>Open in ${IOS ? "Safari" : "Chrome"}</b> (or "Open in browser").</li>
       <li>Then tap <span class="k">📲 Install</span> again.</li>`;
     arrow = '<div class="arrow up">⬆</div>';
+  } else if (IOS && !/CriOS|FxiOS|EdgiOS/.test(UA)) {
+    return installIOS();
   } else if (IOS) {
     const chrome = /CriOS/.test(UA);
     steps = `<li>Tap the <b>Share</b> button <span class="k">⬆︎ ▢</span> ${chrome ? "at the top right" : "at the bottom of the screen"}.</li>
