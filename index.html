@@ -55,6 +55,19 @@
   #pair { padding:28px 20px; text-align:center; }
   #pair p { color:var(--dim); }
   .appr { border-color:rgba(255,181,71,.5); background:rgba(40,28,8,.55); }
+  #instBtn { margin-left:8px; }
+  .bigInstall { display:block; width:100%; margin:0 0 22px; padding:16px; font-size:17px; font-weight:700; border-radius:14px;
+    background:linear-gradient(135deg,#38d6ff,#45e0a0); color:#00202c; border:0; box-shadow:0 0 24px rgba(56,214,255,.35); }
+  #guide { position:fixed; inset:0; z-index:10; background:rgba(1,4,10,.94); display:flex; flex-direction:column; padding:calc(24px + env(safe-area-inset-top)) 22px 22px; }
+  #guide[hidden] { display:none; }
+  #guide h2 { margin:0 0 18px; }
+  #guide ol { margin:0; padding-left:22px; font-size:17px; line-height:1.55; } #guide li { margin-bottom:14px; }
+  #guide .k { display:inline-block; border:1px solid var(--cyan); color:var(--cyan); border-radius:8px; padding:1px 8px; font-weight:600; }
+  #guide .arrow { position:fixed; font-size:46px; color:var(--cyan); animation:bob 1s ease-in-out infinite; text-shadow:0 0 18px var(--cyan); }
+  #guide .arrow.down { bottom:calc(18px + env(safe-area-inset-bottom)); left:50%; transform:translateX(-50%); }
+  #guide .arrow.up { top:calc(6px + env(safe-area-inset-top)); right:14px; }
+  @keyframes bob { 50% { translate:0 10px; } }
+  #guide .close { margin-top:auto; }
   #inst { margin:10px 14px 0; padding:12px 14px; border:1px solid rgba(56,214,255,.35); border-radius:12px; background:rgba(56,214,255,.07); font-size:14px; display:flex; gap:10px; align-items:center; }
   #inst .x { margin-left:auto; background:none; border:0; color:var(--dim); font-size:18px; padding:2px 6px; }
   #inst b { color:var(--cyan); }
@@ -69,10 +82,11 @@
 <header>
   <canvas id="mini" width="76" height="76"></canvas>
   <div><div class="ttl" id="name">J.A.R.V.I.S.</div><div class="st" id="st"><i></i>Not paired</div></div>
-  <div style="margin-left:auto"><button id="voiceBtn" title="Read replies aloud">🔈</button></div>
+  <div style="margin-left:auto;display:flex"><button id="voiceBtn" title="Read replies aloud">🔈</button><button class="p" id="instBtn" hidden>📲 Install</button></div>
 </header>
 
 <div id="inst" hidden></div>
+<div id="guide" hidden></div>
 <div id="sheet" hidden><div class="in">
   <button id="shInstall">📲 Install Jarvis on this phone<small>Put it on your home screen like a normal app</small></button>
   <button id="shCopy">🔑 Copy my pairing code<small>Paste it into the installed app if it says “Not paired”</small></button>
@@ -81,6 +95,7 @@
 </div></div>
 <main>
   <section id="pair">
+    <button class="bigInstall" id="bigInstall" hidden>📲 Install Jarvis on this phone</button>
     <h2>Pair with your PC</h2>
     <p>On your PC open Jarvis → <b>📱 Phone</b> (top bar) and scan the QR code with your phone's camera. Or paste the pairing code here:</p>
     <div class="row"><input class="t" id="code" placeholder="JVP1-…" autocomplete="off" autocapitalize="off"><button class="p" id="pairBtn">Pair</button></div>
@@ -268,7 +283,7 @@ function showInstall(force) {
   const el = $("inst");
   if (installEvt) {
     el.innerHTML = '<span>📲 Put Jarvis on your home screen</span><button class="p" id="instGo">Install</button><button class="x" id="instX">✕</button>';
-    $("instGo").onclick = async () => { installEvt.prompt(); const r = await installEvt.userChoice; if (r.outcome === "accepted") el.hidden = true; installEvt = null; };
+    $("instGo").onclick = () => doInstall();
   } else {
     el.innerHTML = '<span>📲 ' + installHelp() + '</span><button class="x" id="instX">✕</button>';
   }
@@ -286,7 +301,7 @@ function keepPairingForInstall(code) {
     icons: [{ src: base + "icon-192.png", sizes: "192x192", type: "image/png" }, { src: base + "icon-512.png", sizes: "512x512", type: "image/png" }] };
   document.querySelector('link[rel="manifest"]').href = URL.createObjectURL(new Blob([JSON.stringify(m)], { type: "application/manifest+json" }));
 }
-$("shInstall").onclick = () => { $("sheet").hidden = true; if (installEvt) { showInstall(true); $("instGo")?.click(); } else showInstall(true); };
+$("shInstall").onclick = () => { $("sheet").hidden = true; doInstall(); };
 $("shCopy").onclick = async () => { $("sheet").hidden = true;
   try { await navigator.clipboard.writeText(S.code || ""); alert("Pairing code copied. Keep it private: it's the key to your Jarvis."); }
   catch { prompt("Copy your pairing code (keep it private):", S.code || ""); } };
@@ -294,6 +309,40 @@ $("shUnpair").onclick = () => { if (confirm("Unpair this phone from your PC?")) 
 $("shClose").onclick = () => { $("sheet").hidden = true; };
 $("sheet").onclick = e => { if (e.target.id === "sheet") $("sheet").hidden = true; };
 if (STANDALONE && IOS) $("pairHint").hidden = false;
+
+/* ---------- the Install button ---------- */
+async function doInstall() {
+  if (STANDALONE) return alert("Jarvis is already installed: you're using the app.");
+  if (installEvt) {                       // Android / desktop Chrome & Edge: real one-tap install
+    installEvt.prompt();
+    const r = await installEvt.userChoice; installEvt = null;
+    if (r.outcome === "accepted") { $("inst").hidden = true; $("instBtn").hidden = true; $("bigInstall").hidden = true; }
+    return;
+  }
+  const g = $("guide"); let steps, arrow = "";
+  if (IN_APP) {
+    steps = `<li>This page opened inside another app, which can't install apps.</li>
+      <li>Tap the <span class="k">⋯</span> or <span class="k">⋮</span> menu and choose <b>Open in ${IOS ? "Safari" : "Chrome"}</b> (or "Open in browser").</li>
+      <li>Then tap <span class="k">📲 Install</span> again.</li>`;
+    arrow = '<div class="arrow up">⬆</div>';
+  } else if (IOS) {
+    const chrome = /CriOS/.test(UA);
+    steps = `<li>Tap the <b>Share</b> button <span class="k">⬆︎ ▢</span> ${chrome ? "at the top right" : "at the bottom of the screen"}.</li>
+      <li>Scroll down and tap <span class="k">Add to Home Screen</span>.</li>
+      <li>Tap <span class="k">Add</span>. Jarvis appears on your home screen, already paired.</li>`;
+    arrow = chrome ? '<div class="arrow up">⬆</div>' : '<div class="arrow down">⬇</div>';
+  } else {
+    steps = `<li>Tap Chrome's menu <span class="k">⋮</span> at the top right.</li>
+      <li>Tap <span class="k">Install app</span> (or <span class="k">Add to Home screen</span> → <b>Install</b>).</li>
+      <li>Don't see it? You may be in a mini browser: tap <span class="k">⋮</span> → <b>Open in Chrome</b>, then try again.</li>`;
+    arrow = '<div class="arrow up">⬆</div>';
+  }
+  g.innerHTML = `<h2>📲 Install Jarvis</h2><ol>${steps}</ol>${arrow}<button class="p close" id="guideX">Got it</button>`;
+  $("guideX").onclick = () => { g.hidden = true; };
+  g.hidden = false;
+}
+if (!STANDALONE) { $("instBtn").hidden = false; $("bigInstall").hidden = false; }
+$("instBtn").onclick = doInstall; $("bigInstall").onclick = doInstall;
 
 /* pairing link: https://…/#pair=JVP1-…&relay=… */
 const hp = new URLSearchParams(location.hash.slice(1));
