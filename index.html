@@ -68,6 +68,14 @@
   #guide .arrow.up { top:calc(6px + env(safe-area-inset-top)); right:14px; }
   @keyframes bob { 50% { translate:0 10px; } }
   #guide .close { margin-top:auto; }
+  .tag { display:block; font:10px/1 ui-monospace,monospace; letter-spacing:.14em; color:var(--dim); margin-bottom:6px; text-transform:uppercase; }
+  .tag.pb { color:#b9a7ff; }
+  .stale { font-size:12.5px; color:var(--amber); background:rgba(255,181,71,.08); border:1px solid rgba(255,181,71,.3); border-radius:10px; padding:8px 10px; margin-bottom:10px; }
+  #brain { position:fixed; inset:0; z-index:11; background:rgba(1,4,10,.96); padding:calc(22px + env(safe-area-inset-top)) 20px 20px; overflow-y:auto; }
+  #brain[hidden] { display:none; }
+  #brain h2 { margin:0 0 10px; } #brain p, #brain li { color:var(--dim); font-size:14.5px; } #brain b { color:var(--text); }
+  #brain input { width:100%; margin-top:6px; }
+  #brain .row button { flex:1; }
   #inst { margin:10px 14px 0; padding:12px 14px; border:1px solid rgba(56,214,255,.35); border-radius:12px; background:rgba(56,214,255,.07); font-size:14px; display:flex; gap:10px; align-items:center; }
   #inst .x { margin-left:auto; background:none; border:0; color:var(--dim); font-size:18px; padding:2px 6px; }
   #inst b { color:var(--cyan); }
@@ -87,7 +95,20 @@
 
 <div id="inst" hidden></div>
 <div id="guide" hidden></div>
+<div id="brain" hidden>
+  <h2>🧠 Phone's own brain</h2>
+  <p>With this on, Jarvis on your phone keeps answering when your PC is <b>off or asleep</b>. It can chat, search the web, and keep to-dos (they go to your PC's list when it's back). Things that need your PC (email, files, controlling apps) still need the PC.</p>
+  <ol>
+    <li>Open <b>console.anthropic.com</b> → <b>API Keys</b> → <b>Create Key</b>. A separate key just for your phone is best.</li>
+    <li>Optional but smart: set a <b>monthly spend limit</b> under Billing → Limits.</li>
+    <li>Paste the key below. It's saved <b>only on this phone</b> and sent only to Anthropic.</li>
+  </ol>
+  <input class="t" id="brainKey" type="password" placeholder="sk-ant-…" autocomplete="off" autocapitalize="off" spellcheck="false">
+  <div class="row"><button class="p" id="brainSave">Save &amp; test</button><button id="brainRemove">Remove</button><button id="brainClose">Close</button></div>
+  <p id="brainMsg" style="margin-top:10px"></p>
+</div>
 <div id="sheet" hidden><div class="in">
+  <button id="shBrain">🧠 Phone's own brain<small id="shBrainSub">Keep chatting when your PC is off</small></button>
   <button id="shInstall">📲 Install Jarvis on this phone<small>Put it on your home screen like a normal app</small></button>
   <button id="shCopy">🔑 Copy my pairing code<small>Paste it into the installed app if it says “Not paired”</small></button>
   <button id="shUnpair" style="color:var(--red)">Unpair this phone</button>
@@ -100,6 +121,7 @@
     <p>On your PC open Jarvis → <b>📱 Phone</b> (top bar) and scan the QR code with your phone's camera. Or paste the pairing code here:</p>
     <div class="row"><input class="t" id="code" placeholder="JVP1-…" autocomplete="off" autocapitalize="off"><button class="p" id="pairBtn">Pair</button></div>
     <p id="pairHint" style="font-size:13px;margin-top:16px" hidden>Just installed it? iPhones keep home-screen apps separate from Safari, so pair once more: on your PC open Jarvis → 📱 Phone → <b>Copy code</b>, send it to yourself, and paste it above.</p>
+    <p style="margin-top:18px"><button id="soloBtn">No PC nearby? Use Jarvis on this phone only</button></p>
     <p style="font-size:12px;margin-top:22px">Messages between this phone and your PC are encrypted end-to-end. The pairing code is your key: don't share it.</p>
   </section>
   <section id="chat" hidden>
@@ -174,9 +196,11 @@ function listen() {
 }
 
 /* ---------- UI ---------- */
+function pcOnline() { return !!key && Date.now() - lastPC < 95000; }
 function status() {
-  const on = Date.now() - lastPC < 150000;
-  $("st").className = "st" + (on ? " on" : ""); $("st").innerHTML = `<i></i>${key ? (on ? "PC online" : "Waiting for PC…") : "Not paired"}`;
+  const on = pcOnline();
+  $("st").className = "st" + (on || S.brainKey ? " on" : "");
+  $("st").innerHTML = `<i></i>${on ? "PC online" : S.brainKey ? (key ? "PC offline · phone brain" : "Phone brain") : key ? "PC offline" : "Not paired"}`;
 }
 setInterval(status, 3000);
 function bubble(cls, text) { const d = document.createElement("div"); d.className = "msg " + cls; d.textContent = text; $("log").appendChild(d); scrollTo(0, 1e9); $("chat").parentElement.scrollTop = 1e9; return d; }
@@ -184,8 +208,10 @@ let typingEl = null;
 function handle(m) {
   lastPC = Date.now(); status();
   if (m.type === "thinking") { typingEl?.remove(); typingEl = bubble("jv typing", "thinking…"); }
-  if (m.type === "reply") { typingEl?.remove(); typingEl = null; bubble("jv", m.text); speak(m.text); }
-  if (m.type === "dash") renderDash(m.dash);
+  if (m.type === "reply") { clearTimeout(pcWait); typingEl?.remove(); typingEl = null; bubble("jv", m.text); speak(m.text); }
+  if (m.type === "thinking") clearTimeout(pcWait);
+  if (m.type === "dash") { S.lastDash = m.dash; S.lastDashAt = Date.now(); save(); renderDash(m.dash); }
+  flushTodos();
   if (m.type === "alert" || m.type === "reminder") {
     bubble("sys", (m.type === "alert" ? "🚨 " + m.title + ": " : "⏰ ") + m.text);
     navigator.vibrate?.([200, 100, 200]); speak(m.text, true);
@@ -202,8 +228,8 @@ function handle(m) {
   if (m.type === "welcome" && m.name) $("name").textContent = m.name;
 }
 function esc(s) { return String(s ?? "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c])); }
-function renderDash(d) {
-  if (!d) return;
+function renderDash(d, stale) {
+  if (!d) { $("dashBody").innerHTML = '<div class="stale">Your PC is offline and there is no saved dashboard yet.</div>' + phoneTodosCard(); bindPhoneTodos(); return; }
   if (d.name) $("name").textContent = d.name;
   let h = "";
   if (d.weather) h += `<div class="card"><h3>Weather · ${esc(d.weather.place)}</h3><div class="big">${esc(d.weather.now)}</div>
@@ -215,15 +241,100 @@ function renderDash(d) {
   if (d.vitals) h += `<div class="card"><h3>Your PC</h3><div class="kv"><span>CPU</span><b>${d.vitals.cpu ?? "--"}%</b></div><div class="kv"><span>Memory</span><b>${d.vitals.ram ?? "--"}%</b></div>
      <div class="kv"><span>Battery</span><b>${d.vitals.battery ?? "AC"}${d.vitals.battery != null ? "%" : ""}</b></div><div class="kv"><span>Temp</span><b>${d.vitals.temp != null ? Math.round(d.vitals.temp) + "°C" : "--"}</b></div></div>`;
   if (d.team?.members?.length) h += `<div class="card"><h3>Team · ${esc(d.team.name)}</h3>${d.team.members.map(m => `<div class="kv"><span>${esc(m.name)}</span><b style="color:${m.online ? "var(--green)" : "var(--dim)"}">${m.online ? "online" : "away"}</b></div>`).join("")}</div>`;
+  if (stale) h = `<div class="stale">PC offline · showing your dashboard from ${new Date(S.lastDashAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</div>` + phoneTodosCard() + h.replace(/<div class="card"><h3>To-do<\/h3>[\s\S]*?<\/form><\/div>/, "");
   $("dashBody").innerHTML = h;
+  if (stale) { bindPhoneTodos(); return; }
   $("dashBody").querySelectorAll("[data-t]").forEach(c => c.onchange = () => send({ type: "todo_done", todo: c.dataset.t }));
   $("todoF").onsubmit = e => { e.preventDefault(); const v = $("todoIn").value.trim(); if (v) send({ type: "todo_add", title: v }); };
   (d.chips || []).length && ($("chips").innerHTML = d.chips.map((c, i) => `<button data-c="${i}">${esc(c[0])}</button>`).join(""), $("chips").onclick = e => { const b = e.target.closest("[data-c]"); if (b) chat(d.chips[b.dataset.c][1]); });
 }
+let pcWait = null;
 async function chat(text) {
-  text = (text ?? $("in").value).trim(); if (!text || !key) return;
+  text = (text ?? $("in").value).trim(); if (!text) return;
   $("in").value = ""; bubble("me", text); speechSynthesis?.cancel();
-  await send({ type: "chat", text });
+  if (pcOnline()) {
+    await send({ type: "chat", text });
+    if (S.brainKey) pcWait = setTimeout(() => { typingEl?.remove(); typingEl = null;    // PC went quiet: answer here instead
+      bubble("sys", "Your PC didn't answer, so the phone's brain is taking this one."); phoneBrain(text); }, 15000);
+  } else if (S.brainKey) phoneBrain(text);
+  else bubble("sys", key ? "Your PC is offline. Turn on the phone's own brain (⋯ menu) to keep chatting when it's off."
+                         : "Set up the phone's own brain (⋯ menu) or pair with your PC to start chatting.");
+}
+
+/* ---------- the phone's own brain: Claude directly from this phone (used when the PC is off) ---------- */
+const PB_MODEL = "claude-opus-5-5";
+function phoneTodos() { return S.localTodos || (S.localTodos = []); }
+function phoneTodosCard() {
+  const t = phoneTodos().filter(x => !x.done);
+  return `<div class="card"><h3>To-do (on this phone)</h3>${t.map(x => `<label class="todo"><input type="checkbox" data-pt="${esc(x.id)}"><span>${esc(x.title)}${x.synced ? "" : " <small style='color:var(--dim)'>· goes to your PC when it's back</small>"}</span></label>`).join("") || '<div class="kv">Nothing to do 🎉</div>'}
+    <form class="row" id="ptodoF"><input class="t" id="ptodoIn" placeholder="+ Add a to-do"><button class="p">Add</button></form></div>`;
+}
+function bindPhoneTodos() {
+  $("dashBody").querySelectorAll("[data-pt]").forEach(c => c.onchange = () => { const t = phoneTodos().find(x => x.id === c.dataset.pt); if (t) t.done = true; save(); renderDash(S.lastDash, true); });
+  const f = $("ptodoF"); if (f) f.onsubmit = e => { e.preventDefault(); const v = $("ptodoIn").value.trim(); if (v) { addPhoneTodo(v); renderDash(S.lastDash, true); } };
+}
+function addPhoneTodo(title) { phoneTodos().push({ id: "p" + Date.now().toString(36), title: title.slice(0, 200), done: false, synced: false }); save(); flushTodos(); return title; }
+function flushTodos() {
+  if (!pcOnline()) return;
+  let changed = false;
+  for (const t of phoneTodos()) if (!t.synced && !t.done) { send({ type: "todo_add", title: t.title }); t.synced = true; changed = true; }
+  if (changed) { S.localTodos = phoneTodos().filter(t => !t.synced); save(); }
+}
+function pbSystem() {
+  const d = S.lastDash || {}, name = d.name || $("name").textContent || "J.A.R.V.I.S.";
+  const ctx = [];
+  if (d.weather) ctx.push(`Weather (as of ${new Date(S.lastDashAt).toLocaleTimeString()}): ${d.weather.place} ${d.weather.now}, ${d.weather.conditions}`);
+  const todos = [...(d.todos || []).map(t => t.title), ...phoneTodos().filter(t => !t.done).map(t => t.title)];
+  if (todos.length) ctx.push("Owner's to-dos: " + todos.join("; "));
+  if ((d.reminders || []).length) ctx.push("Reminders: " + d.reminders.map(r => r.text + " at " + r.when).join("; "));
+  return `You are ${name}, the owner's personal AI assistant, answering from the Jarvis app on their PHONE while their PC is offline.
+Personality: a witty, loyal British butler - dry humour, polished manners, concise. Address the owner as "sir" now and then.
+Right now you can chat, search the web (web_search) and manage to-dos (todo_add, todo_list). You can't reach the owner's email,
+calendar, files, accounts or PC from here; if asked, say the PC is offline and it will work once the PC is back on.
+Replies are shown on a phone and may be read aloud: keep them short, no tables or heavy formatting.
+It is ${new Date().toString()}.
+${ctx.length ? "Last known info from the owner's PC:\n" + ctx.join("\n") : ""}`;
+}
+const PB_TOOLS = [
+  { type: "web_search_20260209", name: "web_search", max_uses: 3 },
+  { name: "todo_add", description: "Add an item to the owner's to-do list.", input_schema: { type: "object", properties: { title: { type: "string" } }, required: ["title"] } },
+  { name: "todo_list", description: "List the owner's open to-dos.", input_schema: { type: "object", properties: {} } },
+];
+async function pbCall(messages, tools) {
+  const r = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: {
+      "content-type": "application/json", "x-api-key": S.brainKey, "anthropic-version": "2023-06-01",
+      "anthropic-dangerous-direct-browser-access": "true" },
+    body: JSON.stringify({ model: PB_MODEL, max_tokens: 1500, system: pbSystem(), messages, tools }) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j?.error?.message || ("HTTP " + r.status)); e.status = r.status; throw e; }
+  return j;
+}
+async function phoneBrain(text) {
+  typingEl?.remove(); typingEl = bubble("jv typing", "thinking…");
+  const convo = (S.pbConvo || []).slice(-24);
+  const msgs = [...convo, { role: "user", content: text }];
+  let tools = PB_TOOLS, reply = "";
+  try {
+    for (let step = 0; step < 5; step++) {
+      let res;
+      try { res = await pbCall(msgs, tools); }
+      catch (e) { if (e.status === 400 && tools.length === 3 && /tool|web_search/i.test(e.message)) { tools = PB_TOOLS.slice(1); res = await pbCall(msgs, tools); } else throw e; }
+      msgs.push({ role: "assistant", content: res.content });
+      reply = res.content.filter(b => b.type === "text").map(b => b.text).join("").trim() || reply;
+      if (res.stop_reason !== "tool_use") break;
+      const results = res.content.filter(b => b.type === "tool_use").map(b => ({ type: "tool_result", tool_use_id: b.id,
+        content: b.name === "todo_add" ? "Added: " + addPhoneTodo(String(b.input.title || "")) + (pcOnline() ? "" : " (it goes to the PC's list when the PC is back)")
+               : b.name === "todo_list" ? (JSON.stringify([...(S.lastDash?.todos || []).map(t => t.title), ...phoneTodos().filter(t => !t.done).map(t => t.title)]) || "[]")
+               : "Not available on the phone." }));
+      msgs.push({ role: "user", content: results });
+    }
+    S.pbConvo = [...convo, { role: "user", content: text }, { role: "assistant", content: reply || "(done)" }].slice(-24); save();
+    typingEl?.remove(); typingEl = null;
+    const d = bubble("jv", ""); d.innerHTML = '<span class="tag pb">📱 phone brain</span>'; d.append(reply || "(done)"); speak(reply);
+  } catch (e) {
+    typingEl?.remove(); typingEl = null;
+    bubble("sys", e.status === 401 ? "The phone's API key was rejected. Check it in ⋯ → Phone's own brain." : "Couldn't reach Claude: " + e.message);
+  }
 }
 function speak(text, force) {
   if ((!voiceOn && !force) || !window.speechSynthesis) return;
@@ -245,7 +356,7 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
   if (b.dataset.tab === "unpair") { $("sheet").hidden = false; return; }
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("on", x === b));
   $("chat").hidden = b.dataset.tab !== "chat"; $("dash").hidden = b.dataset.tab !== "dash";
-  if (b.dataset.tab === "dash") send({ type: "dash" });
+  if (b.dataset.tab === "dash") { if (pcOnline()) send({ type: "dash" }); else renderDash(S.lastDash, true); }
 });
 async function start(code) {
   await setup(code); S.code = code; save();
@@ -254,6 +365,24 @@ async function start(code) {
   listen(); status();
   setInterval(() => send({ type: "ping" }), 60000);
 }
+function showApp() { $("pair").hidden = true; $("chat").hidden = false; $("foot").hidden = false; status(); }
+function openBrain() { $("sheet").hidden = true; $("brain").hidden = false; $("brainKey").value = ""; $("brainMsg").textContent = S.brainKey ? "A key is saved on this phone. Paste a new one to replace it." : ""; }
+$("shBrain").onclick = openBrain;
+$("soloBtn").onclick = () => { openBrain(); };
+$("brainClose").onclick = () => { $("brain").hidden = true; };
+$("brainRemove").onclick = () => { delete S.brainKey; save(); $("brainMsg").textContent = "Removed from this phone."; status(); };
+$("brainSave").onclick = async () => {
+  const k = $("brainKey").value.trim();
+  if (!/^sk-ant-/.test(k)) { $("brainMsg").textContent = "That doesn't look like a Claude API key (it starts with sk-ant-)."; return; }
+  $("brainMsg").textContent = "Testing…"; const old = S.brainKey; S.brainKey = k;
+  try { await pbCall([{ role: "user", content: "Reply with just: ready" }], []); save(); $("brainKey").value = "";
+    $("brainMsg").textContent = "✓ Works. Jarvis on this phone now keeps going when your PC is off.";
+    if ($("pair").hidden === false && !key) setTimeout(() => { $("brain").hidden = true; showApp(); bubble("jv", "Phone brain online, sir. Pair with your PC later for email, calendar and PC control."); }, 900);
+    status();
+  } catch (e) { S.brainKey = old; $("brainMsg").textContent = e.status === 401 ? "That key was rejected. Copy it again from console.anthropic.com." : "Couldn't test it: " + e.message; }
+};
+setInterval(() => { $("shBrainSub").textContent = S.brainKey ? "On · answers when your PC is off" : "Keep chatting when your PC is off"; }, 1000);
+if (!S.code && S.brainKey) showApp();
 $("pairBtn").onclick = async () => { try { await start($("code").value.trim()); } catch { alert("That pairing code doesn't look right."); } };
 
 /* little animated orb */
