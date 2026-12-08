@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Jarvis cloud bot status</title>
+<style>
+  :root { --bg:#05080f; --panel:#0b1424; --line:#1c2f4d; --text:#d6e6ff; --dim:#7f93b5; --ok:#35e0a1; --bad:#ff5d6c; --wait:#ffc857; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:grid; place-items:center; background:radial-gradient(circle at 50% 30%, #0d1d38, var(--bg) 70%);
+         color:var(--text); font:16px/1.5 "Segoe UI", system-ui, sans-serif; padding:24px; }
+  .card { width:min(440px,100%); background:var(--panel); border:1px solid var(--line); border-radius:18px; padding:32px 28px; text-align:center; }
+  h1 { margin:0 0 4px; font-size:15px; letter-spacing:.18em; text-transform:uppercase; color:var(--dim); font-weight:600; }
+  .orb { width:120px; height:120px; margin:26px auto 20px; border-radius:50%; background:var(--c, var(--wait));
+         box-shadow:0 0 40px var(--c, var(--wait)), inset 0 0 30px rgba(255,255,255,.25); animation:pulse 2.4s ease-in-out infinite; }
+  @keyframes pulse { 50% { transform:scale(.94); opacity:.8; } }
+  @media (prefers-reduced-motion: reduce) { .orb { animation:none; } }
+  #state { font-size:26px; font-weight:700; margin:0; }
+  #detail { color:var(--dim); margin:6px 0 0; }
+  .meta { margin-top:22px; padding-top:16px; border-top:1px solid var(--line); color:var(--dim); font-size:13px; }
+</style>
+</head>
+<body>
+<main class="card">
+  <h1>J.A.R.V.I.S. cloud bot</h1>
+  <div class="orb" id="orb" role="img" aria-label="status light"></div>
+  <p id="state">Checking…</p>
+  <p id="detail">Listening for the bot's heartbeat.</p>
+  <p class="meta" id="meta">Refreshes on its own every 20 seconds.</p>
+</main>
+<script>
+// The bot's link code travels in the #fragment, which browsers never send to any server.
+const RELAY = "https://ntfy.sh", WINDOW = 180;
+const $ = id => document.getElementById(id);
+const enc = new TextEncoder();
+const unb64u = s => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/") + "===".slice((s.length + 3) % 4)), c => c.charCodeAt(0));
+let key, topic, last = 0, channel = "";
+
+function show(color, state, detail) {
+  $("orb").style.setProperty("--c", `var(${color})`);
+  $("state").textContent = state; $("detail").textContent = detail;
+}
+function ago(s) { return s < 60 ? `${Math.round(s)} seconds ago` : `${Math.round(s / 60)} minute${s >= 120 ? "s" : ""} ago`; }
+
+async function setup() {
+  const code = decodeURIComponent(location.hash.slice(1)).trim().replace(/^JVC1-/, "");
+  if (!code) { show("--bad", "No link code", "Open the full link Jarvis gave you (it ends in #…)."); return false; }
+  const raw = unb64u(code);
+  const h = new Uint8Array(await crypto.subtle.digest("SHA-256", new Uint8Array([...enc.encode("jarvis-topic:"), ...raw])));
+  topic = "jv-" + [...h].map(b => b.toString(16).padStart(2, "0")).join("").slice(0, 32);
+  key = await crypto.subtle.importKey("raw", raw, "AES-GCM", false, ["decrypt"]);
+  return true;
+}
+
+async function open(text) {
+  if (!text || !text.startsWith("v1.")) return null;
+  try {
+    const raw = unb64u(text.slice(3));
+    const pt = await crypto.subtle.decrypt({ name: "AES-GCM", iv: raw.slice(0, 12), additionalData: enc.encode(topic) }, key, raw.slice(12));
+    return JSON.parse(new TextDecoder().decode(pt));
+  } catch { return null; }
+}
+
+async function check() {
+  try {
+    const r = await fetch(`${RELAY}/${topic}/json?poll=1&since=10m`, { cache: "no-store" });
+    const lines = (await r.text()).split("\n").filter(Boolean);
+    for (const line of lines) {
+      const ev = JSON.parse(line);
+      if (ev.event !== "message") continue;
+      const obj = await open(ev.message);
+      if (obj && obj.type === "cloud_alive" && obj.ts > last) { last = obj.ts; channel = obj.channel || ""; }
+    }
+    const age = Date.now() / 1000 - last;
+    if (last && age < WINDOW) show("--ok", "Online", `Last heartbeat ${ago(age)}. Your Discord bot is up, even with the laptop off.`);
+    else if (last) show("--bad", "Offline", `Last heard ${ago(age)}. The server may be down or restarting.`);
+    else show("--bad", "Not heard from", "No heartbeat in the last 10 minutes. The bot or server is down.");
+    $("meta").textContent = `Checked ${new Date().toLocaleTimeString()} · refreshes every 20 seconds`;
+  } catch {
+    show("--wait", "Can't check right now", "Couldn't reach the relay. Check your internet; retrying.");
+  }
+}
+
+(async () => { if (await setup()) { check(); setInterval(check, 20000); } })();
+</script>
+</body>
+</html>
